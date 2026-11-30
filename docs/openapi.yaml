@@ -1,0 +1,670 @@
+openapi: 3.0.3
+info:
+  title: Crônicas API
+  version: 1.0.0
+  description: |
+    API do Crônicas — Sistema Universal de RPG.
+    Todas as rotas exigem sessão autenticada e validam o vínculo do usuário
+    com a campanha. Permissões de ficha, segredos do mestre e rolagens
+    privadas são decididos no servidor, nunca no cliente.
+servers:
+  - url: https://SEU-PROJETO.supabase.co/functions/v1/api/v1
+    description: Supabase Edge Functions (produção)
+  - url: http://localhost:8787/api/v1
+    description: Desenvolvimento local
+tags:
+  - name: Auth
+  - name: Campanhas
+  - name: Fichas
+  - name: Rolagens
+  - name: Combate
+  - name: Bestiário
+  - name: Mestre
+security:
+  - bearerAuth: []
+paths:
+  /auth/register:
+    post:
+      tags: [Auth]
+      security: []
+      summary: Cria conta
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, email, password]
+              properties:
+                name: { type: string, minLength: 2, maxLength: 60 }
+                email: { type: string, format: email }
+                password: { type: string, minLength: 8 }
+      responses:
+        '201':
+          description: Conta criada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthSession'
+        '409': { $ref: '#/components/responses/Conflict' }
+  /auth/login:
+    post:
+      tags: [Auth]
+      security: []
+      summary: Autentica e devolve token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string }
+      responses:
+        '200':
+          description: Sessão
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthSession'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /auth/recovery:
+    post:
+      tags: [Auth]
+      security: []
+      summary: Gera código de recuperação de uso único
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email: { type: string, format: email }
+      responses:
+        '202': { description: 'Se o e-mail existir, um código será enviado.' }
+  /me:
+    get:
+      tags: [Auth]
+      summary: Perfil da sessão atual
+      responses:
+        '200':
+          description: Perfil
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Profile'
+  /campaigns:
+    get:
+      tags: [Campanhas]
+      summary: Lista campanhas em que o usuário participa
+      responses:
+        '200':
+          description: Lista
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Campaign' }
+    post:
+      tags: [Campanhas]
+      summary: Cria campanha (usuário vira mestre)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CampaignInput'
+      responses:
+        '201':
+          description: Campanha criada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Campaign' }
+  /campaigns/join:
+    post:
+      tags: [Campanhas]
+      summary: Entra em campanha por código de convite
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: { type: string, minLength: 4, maxLength: 12 }
+      responses:
+        '200':
+          description: Vínculo criado
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  campaignId: { type: string, format: uuid }
+                  role: { type: string, enum: [mestre, jogador] }
+                  status: { type: string, enum: [pendente, ativo] }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /campaigns/{campaignId}:
+    parameters:
+      - $ref: '#/components/parameters/CampaignId'
+    get:
+      tags: [Campanhas]
+      summary: Detalhe da campanha (config visível conforme papel)
+      responses:
+        '200':
+          description: Campanha
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Campaign' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    patch:
+      tags: [Campanhas]
+      summary: Atualiza identidade, regras e permissões (mestre)
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CampaignInput' }
+      responses:
+        '200':
+          description: Atualizada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Campaign' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    delete:
+      tags: [Campanhas]
+      summary: Exclui campanha e dados vinculados (mestre)
+      responses:
+        '204': { description: Excluída }
+  /campaigns/{campaignId}/members:
+    parameters:
+      - $ref: '#/components/parameters/CampaignId'
+    get:
+      tags: [Campanhas]
+      summary: Lista membros
+      responses:
+        '200':
+          description: Membros
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Member' }
+  /members/{memberId}:
+    patch:
+      tags: [Mestre]
+      summary: Aprova, recusa ou muda papel (mestre)
+      parameters:
+        - name: memberId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                status: { type: string, enum: [pendente, ativo, recusado] }
+                role: { type: string, enum: [mestre, jogador] }
+      responses:
+        '200': { description: Atualizado }
+  /campaigns/{campaignId}/sheets:
+    parameters:
+      - $ref: '#/components/parameters/CampaignId'
+    get:
+      tags: [Fichas]
+      summary: Lista fichas visíveis para o usuário
+      responses:
+        '200':
+          description: Fichas
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Sheet' }
+    post:
+      tags: [Fichas]
+      summary: Cria ficha na campanha
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SheetInput' }
+      responses:
+        '201':
+          description: Criada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Sheet' }
+  /sheets/{sheetId}:
+    parameters:
+      - name: sheetId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      tags: [Fichas]
+      summary: Ficha com atributos calculados
+      responses:
+        '200':
+          description: Ficha
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Sheet' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    patch:
+      tags: [Fichas]
+      summary: Atualiza ficha (respeita permissões e campos travados)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          description: Atualizada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Sheet' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+    delete:
+      tags: [Fichas]
+      summary: Exclui ficha (dono ou mestre)
+      responses:
+        '204': { description: Excluída }
+  /sheets/{sheetId}/approve:
+    post:
+      tags: [Mestre]
+      summary: Aprova ou reprova ficha
+      parameters:
+        - name: sheetId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { type: string, enum: [aprovada, reprovada, pendente] }
+      responses:
+        '200': { description: Status alterado }
+  /campaigns/{campaignId}/rolls:
+    parameters:
+      - $ref: '#/components/parameters/CampaignId'
+    get:
+      tags: [Rolagens]
+      summary: Histórico de rolagens visíveis
+      responses:
+        '200':
+          description: Rolagens
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Roll' }
+    post:
+      tags: [Rolagens]
+      summary: Valida e executa uma rolagem no servidor
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RollRequest' }
+      responses:
+        '201':
+          description: Resultado registrado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Roll' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /campaigns/{campaignId}/combats:
+    parameters:
+      - $ref: '#/components/parameters/CampaignId'
+    get:
+      tags: [Combate]
+      summary: Lista combates
+      responses:
+        '200':
+          description: Combates
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Combat' }
+    post:
+      tags: [Combate]
+      summary: Inicia combate com participantes e iniciativa
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string }
+                participantIds:
+                  type: array
+                  items: { type: string, format: uuid }
+      responses:
+        '201':
+          description: Combate
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Combat' }
+  /combats/{combatId}/actions:
+    post:
+      tags: [Combate]
+      summary: Aplica dano, cura, condição ou avança turno
+      parameters:
+        - name: combatId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              properties:
+                action: { type: string, enum: [next, damage, heal, condition, removeCondition, end] }
+                participantId: { type: string }
+                amount: { type: integer, minimum: 0 }
+                text: { type: string }
+      responses:
+        '200':
+          description: Combate atualizado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Combat' }
+  /campaigns/{campaignId}/npcs:
+    parameters:
+      - $ref: '#/components/parameters/CampaignId'
+    get:
+      tags: [Bestiário]
+      summary: Lista NPCs visíveis
+      responses:
+        '200':
+          description: NPCs
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Npc' }
+    post:
+      tags: [Bestiário]
+      summary: Cria NPC (mestre)
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Npc' }
+      responses:
+        '201': { description: Criado }
+  /campaigns/{campaignId}/audit:
+    parameters:
+      - $ref: '#/components/parameters/CampaignId'
+    get:
+      tags: [Mestre]
+      summary: Trilha de auditoria (mestre)
+      responses:
+        '200':
+          description: Eventos
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    id: { type: string }
+                    action: { type: string }
+                    detail: { type: string }
+                    userName: { type: string }
+                    createdAt: { type: string, format: date-time }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    CampaignId:
+      name: campaignId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+  responses:
+    Unauthorized:
+      description: Sessão ausente ou expirada
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Forbidden:
+      description: Sem vínculo com a campanha ou permissão desativada
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    NotFound:
+      description: Recurso não encontrado
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Conflict:
+      description: Conflito de dados
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Unprocessable:
+      description: Regra de negócio violada
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string }
+        code: { type: string }
+        details: { type: object, additionalProperties: true }
+    AuthSession:
+      type: object
+      properties:
+        token: { type: string }
+        refreshToken: { type: string }
+        recoveryCode: { type: string, description: Mostrado apenas na criação da conta }
+        user: { $ref: '#/components/schemas/Profile' }
+    Profile:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        email: { type: string, format: email }
+        avatar: { type: string }
+        bio: { type: string }
+    Campaign:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        universe: { type: string }
+        description: { type: string }
+        story: { type: string }
+        coverPreset: { type: string }
+        maxPlayers: { type: integer }
+        inviteCode: { type: string, description: Visível apenas para o mestre }
+        role: { type: string, enum: [mestre, jogador] }
+        attributes:
+          type: array
+          items:
+            type: object
+            properties:
+              key: { type: string }
+              name: { type: string }
+              initial: { type: integer }
+              min: { type: integer }
+              max: { type: integer }
+        skills:
+          type: array
+          items:
+            type: object
+            properties:
+              key: { type: string }
+              name: { type: string }
+              attr: { type: string }
+        grades:
+          type: object
+          additionalProperties: { type: integer }
+        rules:
+          type: object
+          properties:
+            diceMode: { type: string, enum: [op, formula] }
+            hpBase: { type: integer }
+            hpPerCon: { type: integer }
+            hpPerLevel: { type: integer }
+            energyBase: { type: integer }
+            critRange: { type: integer }
+        permissions:
+          type: object
+          properties:
+            playerEditSheet: { type: boolean }
+            playerEditVitals: { type: boolean }
+            playerEditAttributes: { type: boolean }
+            playerAddAbilities: { type: boolean }
+            playerAddItems: { type: boolean }
+            playerSeeOthers: { type: boolean }
+            playerSeeSecretRolls: { type: boolean }
+            autoApproveSheets: { type: boolean }
+    CampaignInput:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, maxLength: 70 }
+        universe: { type: string }
+        description: { type: string }
+        story: { type: string }
+        coverPreset: { type: string }
+        maxPlayers: { type: integer, minimum: 1, maximum: 30 }
+        attributes: { type: array, items: { type: object } }
+        skills: { type: array, items: { type: object } }
+        grades: { type: object, additionalProperties: { type: integer } }
+        rules: { type: object }
+        permissions: { type: object }
+        fields: { type: array, items: { type: object } }
+        lockedFields: { type: array, items: { type: string } }
+    Member:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        userId: { type: string, format: uuid }
+        name: { type: string }
+        role: { type: string, enum: [mestre, jogador] }
+        status: { type: string, enum: [pendente, ativo, recusado] }
+        joinedAt: { type: string, format: date-time }
+    Sheet:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        campaignId: { type: string, format: uuid }
+        userId: { type: string, format: uuid }
+        name: { type: string }
+        status: { type: string, enum: [pendente, aprovada, reprovada] }
+        level: { type: integer }
+        xp: { type: integer }
+        hp: { type: integer }
+        hpMax: { type: integer }
+        energy: { type: integer }
+        energyMax: { type: integer }
+        defense: { type: integer }
+        movement: { type: integer }
+        baseAttributes: { type: object, additionalProperties: { type: integer } }
+        computedAttributes: { type: object, additionalProperties: { type: object } }
+        skills: { type: object }
+        abilities: { type: array, items: { type: object } }
+        transformations: { type: array, items: { type: object } }
+        items: { type: array, items: { type: object } }
+        custom: { type: object }
+        lockedFields: { type: array, items: { type: string } }
+    SheetInput:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string }
+        level: { type: integer }
+        baseAttributes: { type: object, additionalProperties: { type: integer } }
+        skills: { type: object }
+    RollRequest:
+      type: object
+      required: [mode]
+      properties:
+        mode: { type: string, enum: [formula, op] }
+        formula: { type: string, example: '2d6 + @FOR', description: 'Somente dados, números, + - * / ( ) e @ATRIBUTO. Sem eval.' }
+        sheetId: { type: string, format: uuid }
+        attr: { type: string, description: Necessário no modo op }
+        skill: { type: string, description: Perícia usada como bônus no modo op }
+        advantage: { type: string, enum: [none, vantagem, desvantagem] }
+        visibility: { type: string, enum: [publica, privada, mestre] }
+        title: { type: string }
+    Roll:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        formula: { type: string }
+        total: { type: number }
+        dice: { type: array, items: { type: object } }
+        terms: { type: array, items: { type: object } }
+        crit: { type: boolean }
+        fumble: { type: boolean }
+        userName: { type: string }
+        sheetName: { type: string }
+        createdAt: { type: string, format: date-time }
+    Combat:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        status: { type: string, enum: [ativo, encerrado] }
+        round: { type: integer }
+        turn: { type: integer }
+        participants:
+          type: array
+          items:
+            type: object
+            properties:
+              name: { type: string }
+              initiative: { type: integer }
+              hp: { type: integer }
+              hpMax: { type: integer }
+              conditions: { type: array, items: { type: string } }
+        log:
+          type: array
+          items:
+            type: object
+            properties:
+              at: { type: string, format: date-time }
+              text: { type: string }
+    Npc:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        kind: { type: string }
+        hp: { type: integer }
+        hpMax: { type: integer }
+        defense: { type: integer }
+        attack: { type: string }
+        description: { type: string }
+        visible: { type: boolean }
