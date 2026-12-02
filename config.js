@@ -13,7 +13,7 @@ window.CRONICAS_CONFIG = {
   storage: 'indexeddb',
   supabase: {
     enabled: false,
-    url: '',
+    url: 'https://mnlvgrxeenlmfawqswtx.supabase.co — sem o /rest/v1/.',
     anonKey: ''
   },
   // Limite de segurança para o histórico de rolagens local
