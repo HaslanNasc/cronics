@@ -735,7 +735,7 @@
     const camp = newCampaign(data, user.id);
     await DB.put('campaigns', camp);
     const member = { id: U.uid('mem'), campaignId: camp.id, userId: user.id, role: 'mestre', status: 'ativo', joinedAt: new Date().toISOString() };
-    await DB.put('members', member);
+    if (!(C.cloud && C.cloud.online)) await DB.put('members', member);
     await audit(camp.id, 'campanha.criada', 'Criou a campanha "' + camp.name + '"');
     touch();
     return camp;

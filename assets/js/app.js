@@ -84,6 +84,11 @@
     btn.disabled = true; btn.textContent = 'Criando…'; note('register-note', '');
     try {
       const res = await API.register({ name: f.name.value, email: f.email.value, password: f.password.value, confirm: f.confirm.value });
+      if (res.cloud) {
+        note('register-note', res.confirmation ? 'Conta criada. Confirme seu e-mail no link enviado pelo Supabase, depois entre.' : 'Conta online criada com sucesso.');
+        if (!res.confirmation) { await render(); location.hash = '#/dashboard'; }
+        return;
+      }
       const m = ui.modal({
         title: 'Guarde seu código de recuperação', subtitle: 'Ele é a única forma de redefinir sua senha nesta instalação.',
         body: `<div class="invite-code" style="font-size:24px;color:var(--gold);border-color:rgba(232,185,98,.4)">${esc(res.recoveryCode)}</div><p class="sm muted" style="line-height:1.6">Anote ou copie este código. Ele não será mostrado novamente. Sem ele, será preciso criar outra conta.</p>`,
@@ -102,8 +107,8 @@
     const btn = f.querySelector('button[type=submit]');
     btn.disabled = true; btn.textContent = 'Redefinindo…'; note('recover-note', '');
     try {
-      await API.resetPassword({ email: f.email.value, code: f.code.value, password: f.password.value });
-      note('recover-note', 'Senha redefinida. Entre com a nova senha.');
+      await API.resetPassword({ email: f.email.value, code: '', password: '' });
+      note('recover-note', 'Se o e-mail estiver cadastrado, você receberá um link para definir a nova senha.');
       f.reset();
       setTimeout(() => authTab('login'), 900);
     } catch (err) {

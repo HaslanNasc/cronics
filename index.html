@@ -69,20 +69,20 @@
 
       <form id="form-recover" class="auth-form hidden">
         <h2>Recuperar acesso</h2>
-        <p class="muted sm">Informe seu código de recuperação (exibido ao criar a conta) e defina uma nova senha.</p>
+        <p class="muted sm">Informe seu e-mail para receber um link seguro e definir uma nova senha.</p>
         <label class="field"><span>E-mail</span><input class="input" type="email" name="email" required placeholder="voce@exemplo.com"></label>
-        <label class="field"><span>Código de recuperação</span><input class="input mono" name="code" required placeholder="XXXX-XXXX" maxlength="9" style="text-transform:uppercase"></label>
-        <label class="field"><span>Nova senha</span><input class="input" type="password" name="password" required minlength="6" placeholder="mín. 6 caracteres"></label>
-        <button class="btn primary block" type="submit">Redefinir senha</button>
+        
+        
+        <button class="btn primary block" type="submit">Enviar link de recuperação</button>
         <div class="auth-note" id="recover-note"></div>
       </form>
 
       <div class="auth-demo">
         <div class="row between" style="margin-bottom:8px"><strong style="font-size:12px">Quer ver a mesa cheia?</strong><span class="badge gold">Demo</span></div>
-        <p style="font-size:11.5px;color:var(--muted);line-height:1.55;margin:0 0 9px">Duas campanhas, fichas com habilidades, combate ativo e histórico de rolagens — só para explorar.</p>
-        <button class="btn ghost block sm" type="button" data-act="demo-login">Entrar na conta de demonstração</button>
+        <p style="font-size:11.5px;color:var(--muted);line-height:1.55;margin:0 0 9px">No modo online, crie sua conta e sua campanha. A demonstração antiga permanece apenas no navegador.</p>
+        <button class="btn ghost block sm" type="button" disabled data-act="demo-login">Demonstração local indisponível no modo online</button>
       </div>
-      <p class="auth-legal">Seus dados ficam salvos neste dispositivo e podem ser sincronizados com o Supabase configurado em <code>config.js</code>.</p>
+      <p class="auth-legal">Modo online: contas e campanhas compartilhadas pelo Supabase. As contas locais antigas não são contas online.</p>
     </div>
   </div>
 </section>
@@ -128,12 +128,13 @@
 <div id="toasts" class="toasts"></div>
 <div id="dice-layer" class="dice-layer"></div>
 
-<script src="config.js"></script>
+<script src="config.js?v=online1"></script>
 <script src="assets/js/core.js"></script>
 <script src="assets/js/ui.js"></script>
 <script src="assets/js/views-main.js"></script>
 <script src="assets/js/views-sheet.js"></script>
 <script src="assets/js/views-campaign.js"></script>
-<script src="assets/js/app.js"></script>
+<script src="assets/js/supabase-connection.js?v=online1"></script>
+<script src="assets/js/app.js?v=online1"></script>
 </body>
 </html>
